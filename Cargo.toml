@@ -1,0 +1,45 @@
+[package]
+name = "public-feeds-nostr"
+description = "Mirrors accounts from the public-feeds.org archive to Nostr, as public notes and/or private messages"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/sonalder-darlene/public-feeds-nostr"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "json"] }
+hex = "0.4.3"
+hmac = "0.13.0"
+nostr = { version = "0.45", features = ["nip59"] }
+nostr-sdk = { version = "0.45.7", default-features = false, features = ["aws_lc_rs", "rustls-tls-native-roots"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+time = { version = "0.3.55", features = ["parsing", "formatting"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unexpected_cfgs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+semicolon_if_nothing_returned = "warn"
+redundant_closure_for_method_calls = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+# Packagers keep or strip symbols themselves.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,21 @@
+{
+  "paused": false,
+  "everyMinutes": 60,
+  "relays": [
+    "wss://relay.damus.io",
+    "wss://nos.lol",
+    "wss://relay.primal.net"
+  ],
+  "accounts": [
+    {
+      "name": "Qualcomm",
+      "notes": true,
+      "dmTo": [],
+      "reposts": true,
+      "replies": true,
+      "only": [],
+      "skip": [],
+      "backfill": 10
+    }
+  ]
+}

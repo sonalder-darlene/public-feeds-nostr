@@ -1,0 +1,7 @@
+/target/
+/result*
+# The bot's own files, when it is run from this folder.
+/config.json
+/secret.key
+/state.json
+*.tmp

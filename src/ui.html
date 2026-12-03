@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>public-feeds-nostr settings</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --line: light-dark(#d5d8dc, #3b4048);
+    --soft: light-dark(#f4f5f7, #1e2126);
+    --quiet: light-dark(#5a6270, #a3abb8);
+    --accent: light-dark(#6b3fd4, #a78bfa);
+    --good: light-dark(#1a7f4b, #5fd39a);
+    --bad: light-dark(#b42318, #ff8a80);
+  }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; padding: 1rem 1rem 6rem; max-width: 46rem; }
+  h1 { font-size: 1.4rem; margin: .5rem 0 0; }
+  h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
+  section, .profile { border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+  .profile { background: var(--soft); }
+  .profile header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .5rem; }
+  label { display: block; margin: .75rem 0 0; font-weight: 600; }
+  label.check { font-weight: 400; display: flex; gap: .5rem; align-items: baseline; }
+  label small, p.hint { display: block; font-weight: 400; color: var(--quiet); font-size: .875rem; margin: 0; }
+  input[type=text], input[type=number], textarea {
+    font: inherit; width: 100%; padding: .45rem .6rem; margin-top: .25rem;
+    border: 1px solid var(--line); border-radius: 6px; background: Canvas; color: CanvasText;
+  }
+  textarea { font-family: ui-monospace, monospace; font-size: .875rem; resize: vertical; }
+  input[type=number] { width: 7rem; }
+  input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); flex: none; }
+  fieldset { border: 0; padding: 0; margin: .75rem 0 0; }
+  legend { font-weight: 600; padding: 0; }
+  button { font: inherit; padding: .45rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: Canvas; color: CanvasText; cursor: pointer; }
+  button.main { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #16121f); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #status { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; color: var(--quiet); margin: .25rem 0 0; }
+  .mirrors { margin: .5rem 0 0; padding: 0; list-style: none; font-size: .875rem; }
+  .mirrors li { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: center; margin-top: .25rem; }
+  .mirrors code { overflow-wrap: anywhere; }
+  .mirrors button { padding: .1rem .5rem; font-size: .8rem; }
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; background: Canvas; border-top: 1px solid var(--line);
+    padding: .75rem 1rem; display: flex; gap: 1rem; align-items: center; justify-content: center;
+  }
+  #bar > div { width: 100%; max-width: 44rem; display: flex; gap: 1rem; align-items: center; }
+  #message { margin: 0; overflow-wrap: anywhere; }
+  #message.good { color: var(--good); }
+  #message.bad { color: var(--bad); font-weight: 600; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; max-height: 22rem; overflow: auto; margin: .5rem 0 0; }
+  summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>public-feeds-nostr</h1>
+<div id="status">
+  <span id="statusText" role="status">Loading…</span>
+  <button type="button" id="run" disabled>Check now</button>
+</div>
+
+<form id="form" autocomplete="off">
+  <section>
+    <h2>When</h2>
+    <label class="check"><input type="checkbox" id="paused"> <span>Paused: nothing is checked or sent, except when you press “Check now”</span></label>
+    <label>Check the archive every
+      <input type="number" id="every" min="0" max="10080" step="1" inputmode="numeric"> minutes
+      <small>The archive is refreshed about once a day, so 60 is plenty. 0: only when you press “Check now”.</small>
+    </label>
+  </section>
+
+  <section>
+    <h2>Relays</h2>
+    <label>Nostr relays the notes are sent to
+      <textarea id="relays" rows="4" spellcheck="false"></textarea>
+      <small>One address per line, starting with wss://. The bot also looks here for where a person receives private messages.</small>
+    </label>
+  </section>
+
+  <section>
+    <h2>Profiles to mirror</h2>
+    <p class="hint">Each profile gets its own Nostr identity. A rule you change applies to posts that appear afterwards, not to older ones.</p>
+    <div id="profiles"></div>
+    <button type="button" id="add">Add a profile</button>
+  </section>
+
+  <section>
+    <details>
+      <summary>What the last check did</summary>
+      <pre id="log">Nothing yet.</pre>
+    </details>
+  </section>
+
+  <div id="bar"><div>
+    <button type="submit" class="main" id="save">Save</button>
+    <p id="message" role="status"></p>
+  </div></div>
+</form>
+
+<template id="profileTemplate">
+  <div class="profile">
+    <header>
+      <h3>New profile</h3>
+      <button type="button" data-do="remove">Remove</button>
+    </header>
+    <label>Profile on public-feeds.org
+      <input type="text" data-f="name" spellcheck="false" placeholder="Qualcomm">
+      <small>The name in its page address (public-feeds.org/a/<b>Qualcomm</b>/x.html), or the whole address.</small>
+    </label>
+    <ul class="mirrors"></ul>
+    <fieldset>
+      <legend>Send its posts</legend>
+      <label class="check"><input type="checkbox" data-f="notes"> <span>as public notes anyone can follow</span></label>
+      <label>as private messages to
+        <textarea data-f="dmTo" rows="2" spellcheck="false" placeholder="npub1…"></textarea>
+        <small>One npub address per line. Leave empty for none.</small>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>Which posts</legend>
+      <label class="check"><input type="checkbox" data-f="reposts"> <span>Reposts of other accounts</span></label>
+      <label class="check"><input type="checkbox" data-f="replies"> <span>Replies to other people</span></label>
+      <label>Only posts containing
+        <input type="text" data-f="only" placeholder="any post">
+        <small>Words or phrases separated by commas. A post needs one of them. Empty: every post.</small>
+      </label>
+      <label>Never posts containing
+        <input type="text" data-f="skip">
+        <small>Words or phrases separated by commas.</small>
+      </label>
+    </fieldset>
+    <label>The first time, send the newest
+      <input type="number" data-f="backfill" min="0" max="100000" step="1" inputmode="numeric"> posts
+      <small>0: only posts that appear after the profile was added.</small>
+    </label>
+  </div>
+</template>
+
+<script>
+'use strict';
+// Everything shown comes from config.json, the bot or the archive, and is
+// put on the page as text only (textContent, .value), never as HTML.
+
+const $ = (id) => document.getElementById(id);
+const field = (card, name) => card.querySelector(`[data-f="${name}"]`);
+const TEXT_FIELDS = ['name', 'backfill'];
+const LIST_FIELDS = { dmTo: '\n', only: ', ', skip: ', ' };
+const CHECK_FIELDS = ['notes', 'reposts', 'replies'];
+
+let starterAccount = {};
+let dirty = false;
+let mirrors = {};
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  return { ok: res.ok, data: await res.json() };
+}
+
+function say(text, kind = '') {
+  $('message').textContent = text;
+  $('message').className = kind;
+}
+
+function setDirty(value) {
+  dirty = value;
+  if (value) say('Changes not saved yet.');
+}
+
+function addProfile(account, saved) {
+  const card = $('profileTemplate').content.firstElementChild.cloneNode(true);
+  for (const name of TEXT_FIELDS) field(card, name).value = account[name] ?? '';
+  for (const [name, joiner] of Object.entries(LIST_FIELDS)) field(card, name).value = (account[name] ?? []).join(joiner);
+  for (const name of CHECK_FIELDS) field(card, name).checked = !!account[name];
+  const title = card.querySelector('h3');
+  const retitle = () => { title.textContent = field(card, 'name').value.trim() || 'New profile'; };
+  field(card, 'name').addEventListener('input', retitle);
+  retitle();
+  if (saved) card.dataset.saved = account.name;
+  card.querySelector('[data-do="remove"]').addEventListener('click', () => {
+    card.remove();
+    setDirty(true);
+    $('add').focus();
+  });
+  $('profiles').append(card);
+  showMirrors(card);
+  return card;
+}
+
+function fill(config) {
+  $('paused').checked = config.paused;
+  $('every').value = config.everyMinutes;
+  $('relays').value = config.relays.join('\n');
+  $('profiles').replaceChildren();
+  for (const account of config.accounts) addProfile(account, true);
+}
+
+function collect() {
+  return {
+    paused: $('paused').checked,
+    everyMinutes: $('every').value,
+    relays: $('relays').value,
+    accounts: [...document.querySelectorAll('.profile')].map((card) => {
+      const account = {};
+      for (const name of [...TEXT_FIELDS, ...Object.keys(LIST_FIELDS)]) account[name] = field(card, name).value;
+      for (const name of CHECK_FIELDS) account[name] = field(card, name).checked;
+      return account;
+    }),
+  };
+}
+
+/** Under a saved profile: the Nostr address of each of its mirrors, to hand to followers. */
+function showMirrors(card) {
+  const found = mirrors[card.dataset.saved] ?? [];
+  const key = JSON.stringify(found);
+  const list = card.querySelector('.mirrors');
+  if (list.dataset.shown === key) return;
+  list.dataset.shown = key;
+  list.replaceChildren(...found.map((mirror) => {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = `${mirror.label} is on Nostr as`;
+    const address = document.createElement('code');
+    address.textContent = mirror.npub;
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy';
+    copy.setAttribute('aria-label', `Copy the Nostr address of ${mirror.label}`);
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(mirror.npub);
+        copy.textContent = 'Copied';
+      } catch {
+        getSelection().selectAllChildren(address); // no clipboard access: select it for a manual copy
+      }
+    });
+    const count = document.createElement('span');
+    count.textContent = `· ${mirror.sent} post${mirror.sent === 1 ? '' : 's'} sent`;
+    item.append(label, address, copy, count);
+    return item;
+  }));
+}
+
+function when(iso) {
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString()} ${time}`;
+}
+
+const PHASES = {
+  starting: 'Starting',
+  'no settings': 'Waiting for settings: fill this page in and save',
+  'broken settings': 'Stopped, config.json has a mistake',
+  paused: 'Paused',
+  waiting: 'Running',
+  running: 'Checking the archive now…',
+};
+
+async function refreshStatus() {
+  let status;
+  try {
+    status = (await api('GET', '/api/status')).data;
+  } catch {
+    $('statusText').textContent = 'The bot is not answering. Is it still running?';
+    $('run').disabled = true;
+    return;
+  }
+  const parts = [PHASES[status.phase] ?? status.phase];
+  if (status.problem && status.phase === 'broken settings') parts.push(status.problem);
+  if (status.lastPass) parts.push(`last check ${when(status.lastPass.at)}${status.lastPass.ok ? '' : ', with problems (see “What the last check did”)'}`);
+  if (status.nextPass && status.phase === 'waiting') parts.push(`next ${when(status.nextPass)}`);
+  const text = parts.join(' · ');
+  if ($('statusText').textContent !== text) $('statusText').textContent = text;
+  $('run').disabled = ['running', 'no settings', 'broken settings'].includes(status.phase);
+  const logText = status.log.length ? status.log.join('\n') : 'Nothing yet.';
+  if ($('log').textContent !== logText) $('log').textContent = logText;
+  mirrors = status.mirrors;
+  document.querySelectorAll('.profile').forEach(showMirrors);
+}
+
+$('form').addEventListener('input', () => setDirty(true));
+
+$('add').addEventListener('click', () => {
+  const card = addProfile(starterAccount, false);
+  setDirty(true);
+  field(card, 'name').focus();
+});
+
+$('form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('save').disabled = true;
+  try {
+    const { ok, data } = await api('POST', '/api/config', collect());
+    if (ok) {
+      fill(data.config);
+      dirty = false;
+      say('Saved. The bot follows the new settings from its next check.', 'good');
+    } else {
+      say(`Not saved: ${data.error}`, 'bad');
+    }
+  } catch {
+    say('Not saved: the bot is not answering.', 'bad');
+  }
+  $('save').disabled = false;
+});
+
+$('run').addEventListener('click', async () => {
+  $('run').disabled = true;
+  await api('POST', '/api/run', {}).catch(() => {});
+  say(dirty ? 'Check asked for, with the settings saved last. Your changes here are not saved yet.' : 'Check asked for.');
+  refreshStatus();
+});
+
+addEventListener('beforeunload', (event) => {
+  if (dirty) event.preventDefault();
+});
+
+(async () => {
+  try {
+    const { data } = await api('GET', '/api/config');
+    starterAccount = data.starterAccount;
+    fill(data.config);
+    if (data.problem) say(data.problem, 'bad');
+    else if (data.isNew) say('No settings saved yet: add a profile, then save.');
+  } catch {
+    say('Could not load the settings: the bot is not answering.', 'bad');
+  }
+  await refreshStatus();
+  setInterval(refreshStatus, 3000);
+})();
+</script>
+</body>
+</html>
